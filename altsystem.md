@@ -54,7 +54,7 @@ flowchart TB
         omasys["Omasys<br/>nur lokal"]
         nq["NonameQuiz<br/>Web · KI-Proxy · Ollama 0.35.0"]
         kookie["Kookie"]
-        vault[("mineback-Tresor<br/>/var/lib/mineback · 831 GB")]
+        vault[("mineback-Tresor<br/>/var/lib/mineback · 141 GB")]
         bhttp["nginx :8088<br/>Backups für restore"]
         offsite["restic<br/>mineback-offsite 03:30"]
     end
@@ -134,7 +134,7 @@ Gemeinsam auf allen drei Hosts: Debian GNU/Linux 13 (trixie), Kernel 6.12.113, D
 
 ### 2.2 NC3 (`2.56.99.112`)
 
-**Hardware:** 10 vCPU (AMD EPYC-Rome), 24 GB RAM (ca. 15 GB belegt), 1,5 TB Platte (**77 % belegt**, davon 831 GB mineback-Tresor und 170 GB Docker).
+**Hardware:** 10 vCPU (AMD EPYC-Rome), 24 GB RAM (ca. 15 GB belegt), 1,5 TB Platte (29 % belegt seit 18.11.2026, davon 141 GB mineback-Tresor und 170 GB Docker; vorher 77–79 %, weil alte Sicherungen nie gelöscht wurden).
 
 | Compose-Projekt (Pfad) | Container | Image | Öffentliche Ports |
 |---|---|---|---|
@@ -156,7 +156,7 @@ Alle Webdienste hängen am Netz `omasys_default`, damit `omasys-caddy` sie errei
 
 | Dienst | Aufgabe |
 |---|---|
-| mineback-Tresor `/var/lib/mineback` (831 GB) | nimmt die verschlüsselten Backups **aller drei Hosts** an (Benutzer `mc-backup` per SSH) |
+| mineback-Tresor `/var/lib/mineback` (141 GB nach dem ersten prune am 18.11.2026) | nimmt die verschlüsselten Backups **aller drei Hosts** an (Benutzer `mc-backup` per SSH) |
 | nginx auf Port **8088** | liefert `/var/lib/mineback/public` aus; daraus holt der `restore`-Befehl der Minecraft-Container seine Backups (`BACKUP_URL`) |
 | `mineback-freshness.timer` | schreibt Alter des letzten Backups als Metrik für node_exporter (Textfile-Collector) |
 | `mineback-offsite.timer` (täglich 03:30) und `/usr/local/sbin/mineback-offsite` | verschlüsselte Kopie von `store/` mit restic auf die Hetzner Storage Box; SSH-Schlüssel `/root/.ssh/storagebox_ed25519` darf dort nur anhängen; Zugangsdatei und Passwort in `/root/.config/restic/`; Metriken in `mineback_offsite.prom`. Erstlauf (~830 GB) am 17.11.2026 um 04:07 abgeschlossen. Vor jedem Lauf sammelt `/usr/local/sbin/mineback-offsite-collect` Zugangsdateien von NC3 und MeckMinecraft nach `/var/lib/mineback-offsite-extra` (nur root), die mitgesichert werden |
@@ -233,8 +233,8 @@ Mehrere Caddy-Blöcke wurden von Hand ergänzt und werden beim erneuten Ausführ
 Repository [mineback](https://github.com/cndrbrbr/mineback).
 
 - **Agent** auf jedem Host (`mineback-agent.timer`, täglich 02:15): sichert die Minecraft-Server (MeckMinecraft mc1–mc5, Lobby und Proxy; NC3 mc1–mc5; Codefield den Workshop-Server), verschlüsselt mit `age` und überträgt per SSH an den Tresor.
-- **Tresor** auf NC3 (`/var/lib/mineback`, 831 GB): `store/<host>/servers|fleets`, Katalog `catalog.sqlite`, öffentlich lesbare Sicht `public/` über nginx :8088 für den `restore`-Befehl der Container.
-- **Aufbewahrung** laut `mineback.toml`: `keep_last = 1`, keine täglichen/wöchentlichen/monatlichen Stände; dauerhaft behalten werden Backups mit den Gründen `pre-restore`, `pre-version`, `workshop-final`.
+- **Tresor** auf NC3 (`/var/lib/mineback`, 141 GB): `store/<host>/servers|fleets`, Katalog `catalog.sqlite`, öffentlich lesbare Sicht `public/` über nginx :8088 für den `restore`-Befehl der Container.
+- **Aufbewahrung** laut `mineback.toml` (seit 18.11.2026): `keep_last = 1`, `keep_daily = 7`, `keep_weekly = 4` (etwa 11 Stände je Server); dauerhaft behalten werden Backups mit den Gründen `pre-restore`, `pre-version`, `workshop-final`. Gelöscht wird täglich um 03:00 durch `mineback-prune.timer` (`mineback vault prune --yes`). Bis 18.11.2026 lief prune nie (ohne `--yes` nur Probelauf), deshalb hatten sich 814 Sicherungen (858 GiB) angesammelt; der erste Lauf hat 575 davon gelöscht (718 GB frei). Nicht im Katalog erfasste Sicherungen (Folge des Fehlers „vault reindex failed“: NC3 mc1, Meck bungee, rund 15 bei Codefield) werden von prune nicht erfasst und bleiben liegen.
 - **Offsite-Kopie** (seit 16.11.2026): `mineback-offsite` auf NC3 sichert `store/` täglich um 03:30 mit restic auf die Hetzner Storage Box in Helsinki. Verschlüsselt beim Absender, 25 MB/s, niedrige Priorität; der Zugang von NC3 darf nur anhängen (getestet: Löschen → `403 Forbidden`). Der Erstlauf mit rund 830 GB ist am 17.11.2026 abgeschlossen; seitdem werden nur noch Änderungen übertragen. Konzept und Anleitung: [backups.md](backups.md).
 - **Überwachung:** `mineback-freshness` (NC3) liefert das Alter des letzten Backups an Prometheus; Grafana alarmiert per Discord. Für die Offsite-Kopie schreibt `mineback-offsite` eigene Metriken (`mineback_offsite_*`); seit 18.11.2026 alarmiert Grafana (MeckMinecraft, `rules-server.yaml`) per Discord über `srv-offsite-old` (letzte erfolgreiche Kopie älter als 36 h), `srv-offsite-collect` (Zugangsdateien nicht vollständig eingesammelt) und `srv-offsite-missing` (Metrik fehlt, obwohl NC3 erreichbar ist).
 - Zusätzlich das ältere `backup.sh` von minecraftHostingServer (ZIP von `cfg`/`plugins`/`worlds`) und manuelle Sicherungen in `/root/hostMC/backup*`.
@@ -290,8 +290,8 @@ Repository [mineback](https://github.com/cndrbrbr/mineback).
 | Bereich | Befund |
 |---|---|
 | Sicherheit | ~~Prometheus (:9090), Grafana (:3000) und Omasys (:3000) direkt per HTTP öffentlich~~ – behoben 16.11.2026; offen: `/api/prometheus/` vollständig offen, keine Host-Firewall, Metrik-Port 9940 auf Codefield offen (Regel vorbereitet), Passwort des Storage-Box-Hauptkontos muss geändert werden |
-| Backups | Der Tresor aller drei Hosts liegt auf NC3. **Offsite-Kopie seit 16.11.2026 eingerichtet** (restic auf Hetzner Storage Box, nur anhängen); seit dem 17.11.2026 liegt eine vollständige Kopie an einem anderen Ort. Im Tresor nur der letzte Stand (`keep_last = 1`) plus markierte Sonderstände. Offen: Admin-Zugang zum Aufräumen, Box-Snapshots, Restore-Test ([backups.md](backups.md)) |
-| Speicher | NC3-Platte zu 77 % belegt; rund 86 GB in ungenutzten alten Volumes und 39 GB in manuellen Backup-Ordnern |
+| Backups | Der Tresor aller drei Hosts liegt auf NC3. **Offsite-Kopie seit 16.11.2026 eingerichtet** (restic auf Hetzner Storage Box, nur anhängen); seit dem 17.11.2026 liegt eine vollständige Kopie an einem anderen Ort. Im Tresor 7 tägliche und 4 wöchentliche Stände plus markierte Sonderstände (prune täglich 03:00 seit 18.11.2026). Offen: Admin-Zugang zum Aufräumen, Box-Snapshots, Restore-Test ([backups.md](backups.md)) |
+| Speicher | NC3-Platte zu 29 % belegt (vor dem ersten prune am 18.11.2026: 79 %); rund 86 GB in ungenutzten alten Volumes und 39 GB in manuellen Backup-Ordnern |
 | Daten | ~~Prometheus nur mit anonymem Volume; Images ohne feste Version~~ – behoben 16.11.2026 (benanntes Volume; Prometheus v3.11.0, Grafana 12.4.2, Ollama 0.35.0) |
 | Nachvollziehbarkeit | lokale, nicht eingecheckte Änderungen (generierte Compose-Dateien, Caddyfiles; minecraftDash am 16.11.2026 eingecheckt); von Hand ergänzte Konfigurationsblöcke, die bei `setup.sh` verloren gehen; mehrere Einstellungen nur in Dateien auf den Hosts. `.env` und `keys/` von minecraftHostingServer sichert mineback verschlüsselt mit (`hostconf-secrets.age`); Omasys-`.env`, NonameQuiz-Deploy-Dateien (inkl. `proxy.env`), `minecraftDash/secrets/` und den Grafana-Contact-Point sammelt seit 17.11.2026 `mineback-offsite-collect` vor jedem Offsite-Lauf ein; sie liegen damit nur in der Offsite-Kopie, nicht im Tresor. Das restic-Passwort wird bewusst nicht gesichert (muss offline liegen) |
 | Betrieb | Spigot-Build zur Laufzeit (lange Erststarts); BungeeCord löst Backend-Adressen nur beim Start auf (nach Neuanlage der Server `bungee` neu starten); kein gemeinsames Netz, jede Querverbindung über öffentliche IPs; Verwaltung je Host getrennt (zwei Adminpanels, drei Caddy-Konfigurationen) |
