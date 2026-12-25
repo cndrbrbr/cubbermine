@@ -77,6 +77,47 @@ flowchart TB
 
 **Technischer Vorbehalt:** Das Beispiel mit drei etcd-Mitgliedern ist nur sinnvoll, wenn RTT, Bandbreite, Paketverlust, Firewall und Ausfallszenarien den stabilen Betrieb erlauben. HA-Control-Plane und HA-Storage sind getrennte Entscheidungen.
 
+### Alternative: Control Plane auf den bestehenden Hosts (Vorschlag, nicht entschieden)
+
+**Status:** Vorschlag vom 25.12.2026. Die Entscheidung für Phase 1 (dedizierte Control Plane, drei reine Worker) bleibt gültig, bis sie ausdrücklich geändert wird; siehe [planning.md](planning.md), M0.
+
+**Idee:** Bei K3s ist ein Server-Node (Control Plane) zugleich normal schedulbar; Control Plane und Worker auf denselben Hosts sind der Normalfall. MeckMinecraft, NC3 und Codefield würden alle drei als **K3s-Server-Nodes mit eingebettetem etcd** laufen und zugleich die Minecraft-Pods tragen. Ein vierter Server entfällt.
+
+```mermaid
+flowchart TB
+  admin["Administratoren (VPN)"] --> api["K3s API (privat, auf jedem Server-Node)"]
+  subgraph cluster["Ein gemeinsamer K3s-Cluster · 3 kombinierte Nodes"]
+    m["MeckMinecraft<br/>K3s Server + etcd<br/>Minecraft-Pods"]
+    n["NC3<br/>K3s Server + etcd<br/>Minecraft-Pods"]
+    c["Codefield<br/>K3s Server + etcd<br/>nur leichte Pods"]
+    m <-->|"etcd"| n
+    n <-->|"etcd"| c
+    m <-->|"etcd"| c
+  end
+  api --> m
+  api --> n
+  api --> c
+```
+
+| | Phase 1 (Entscheidung): dedizierte Control Plane | Alternative: kombinierte Nodes |
+|---|---|---|
+| Zusätzlicher Server | ja (Miete, Pflege, Backup) | nein |
+| Ausfall eines Hosts | fällt die Control Plane aus, ist der Cluster nicht mehr steuerbar (SPOF); fällt ein Worker aus, nur dessen Pods | etcd behält mit 2 von 3 Mitgliedern die Mehrheit, der Cluster bleibt steuerbar; die Pods des ausgefallenen Hosts sind trotzdem weg |
+| Trennung Verwaltung / Last | vollständig | keine: hohe Minecraft-Last (CPU, Platten-I/O) kann etcd und die API verlangsamen |
+| HA-Ausbau | später zwei weitere Server und Datastore-Migration (Phase 2) | von Anfang an drei etcd-Mitglieder; Phase 2 entfällt |
+| Betriebsrisiko | geringer: die Control Plane hat keine fremde Last | höher: jeder produktive Host ist auch Teil des Quorums; Wartung (Neustart, Kernel-Update) immer nur ein Host gleichzeitig |
+
+**Voraussetzungen, falls die Alternative gewählt wird:**
+
+- **Genau drei Server-Nodes:** zwei wären schlechter als einer, weil etcd dann bei jedem Ausfall die Mehrheit verliert.
+- **Ressourcen reservieren:** je Node etwa 1–2 GiB RAM und etwas CPU über `--system-reserved`/`--kube-reserved`; Minecraft-Pods mit festen `requests`/`limits` (siehe [dockerminecraft.md](dockerminecraft.md), 4.3).
+- **Codefield** (4 vCPU, 10 GB RAM) nur für leichte Pods: per Taint oder Labels von großen Minecraft-Servern freihalten.
+- **etcd und Platten-I/O:** große Backups, Kartenberechnung (BlueMap) und Weltgenerierung zeitlich verteilen; etcd-Latenz im Monitoring beobachten.
+- **Netz:** gemessen rund 0,5 ms RTT zwischen den Hosts ([PreNetzwerkmessung.md](PreNetzwerkmessung.md)), für etcd unkritisch.
+- **Datastore-Snapshots** (`k3s etcd-snapshot`) auf die Storage Box, wie für die dedizierte Control Plane vorgesehen.
+
+**Offen:** Ob die Mehrlast auf den Hosts tragbar ist, muss ein Lasttest im K3s-Labor (M1) zeigen. Die Wahl zwischen beiden Varianten ist eine Architekturentscheidung des Projekts.
+
 ## Zielbild: ein gemeinsamer K3s-Cluster
 
 ```mermaid
@@ -203,7 +244,7 @@ Kubernetes-API nur über VPN/administrativen Zugang. Backups verlassen den Clust
 
 ## Offene Architekturentscheidungen / Risiken
 
-1. Neuen Control-Plane-Host beschaffen und dimensionieren; Phase-1-Datastore, Backup/Restore und Single-Point-of-Failure dokumentieren; Phase-2-etcd/Quorum-Migrationspfad gesondert testen.
+1. Control-Plane-Variante bestätigen: dedizierter Host (Entscheidung Phase 1) oder kombinierte Nodes (Vorschlag, siehe oben). Bei dediziertem Host: beschaffen und dimensionieren; Phase-1-Datastore, Backup/Restore und Single-Point-of-Failure dokumentieren; Phase-2-etcd/Quorum-Migrationspfad gesondert testen.
 2. WireGuard-Topologie, private Adressen, DNS, MTU, CNI und Firewall.
 3. StorageClass, PVC-Bindung, Hostausfall und Backup/Restore. Backup-Ziel ist entschieden (Hetzner Storage Box, restic); offen sind die Aufbewahrungsregeln im Cluster, die Datastore-Snapshots der Control Plane und regelmäßige Restore-Tests.
 4. Minecraft-Proxy (BungeeCord oder Velocity), öffentliche TCP-Adresse und Portstrategie.

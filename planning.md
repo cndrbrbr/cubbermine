@@ -45,7 +45,8 @@ Heute liegen die Backups aller drei Hosts nur im mineback-Tresor auf NC3 (`/var/
 - [ ] Abhängigkeiten, öffentliche Ports, DNS, Proxy, Backup-Stand und Speicherorte dokumentieren.
 - [x] Netz-Latenz/RTT, Bandbreite, Paketverlust, MTU zwischen den drei Hosts messen (Phase A, 14.–17.11.2026, Ergebnis A – Geeignet, siehe [PreNetzwerkmessung.md](PreNetzwerkmessung.md)).
 - [ ] Neuen dedizierten Control-Plane-Server planen und anmieten (Richtwert: 2–4 vCPU, 4–8 GiB RAM, 40–80 GB SSD; tatsächlichen Bedarf prüfen).
-- [ ] Phase-1-Topologie festhalten: genau eine dedizierte K3s-Control-Plane, drei reine Worker; Single Point of Failure ausdrücklich akzeptieren oder überarbeiten.
+- [ ] Phase-1-Topologie festhalten: genau eine dedizierte K3s-Control-Plane, drei reine Worker; Single Point of Failure ausdrücklich akzeptieren oder überarbeiten. Alternative als Vorschlag (25.12.2026): drei kombinierte Nodes mit eingebettetem etcd ohne vierten Server ([architecture.md](architecture.md), „Alternative: Control Plane auf den bestehenden Hosts“); vor der Entscheidung im K3s-Labor unter Minecraft-Last testen.
+- [ ] Ablauf „Server auf anderen Node verschieben“ mit der gewählten Speicherstrategie im Pilot erproben ([dockerminecraft.md](dockerminecraft.md), 4.8).
 - [ ] Datastore und Sicherung/Wiederherstellung der einzelnen Control Plane festlegen; Sicherungsziel ist die Hetzner Storage Box (eigenes restic-Repository, Zugang nur anhängen).
 - [ ] Anforderungen an optionalen Phase-2-Ausbau auf drei Control Planes (etcd-Quorum, privater API-Load-Balancer, Migration) erfassen.
 - [ ] Speicherstrategie wählen (lokale PVCs + Node-Pinning oder getesteter verteilter Storage).

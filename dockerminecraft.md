@@ -234,6 +234,30 @@ Einstellungen im Pod:
 - Prometheus-Exporter-Plugin wie bisher auf Port 9940, im Cluster per `ServiceMonitor` oder Scrape-Annotations erfasst. Metrik- und Label-Namen (`server_name`) bleiben gleich, damit die bestehenden Grafana-Dashboards und Discord-Alerts weiter funktionieren.
 - Logs gehen nach stdout (Java als PID 1); `latest.log` bleibt zusätzlich auf dem PVC, weil Schüler und Adminpanel ihn lesen.
 
+### 4.8 Server auf einen anderen Node verschieben (geplanter Ablauf)
+
+Minecraft lässt sich **nicht live** verschieben. Ein Umzug ist immer: Server stoppen (die Welt wird beim Stopp gespeichert), auf dem Ziel-Node neu starten. Für die Spieler ist das ein Neustart. Wie viel Arbeit dazwischen liegt, hängt vom Speicher ab (offene Entscheidung 5):
+
+| Speicher | Ablauf | Ausfallzeit (Schätzung) |
+|---|---|---|
+| **Netzwerkspeicher** (z. B. Longhorn) | Ziel festlegen (`nodeSelector`/`nodeAffinity` im StatefulSet ändern) oder den Quell-Node mit `kubectl drain` räumen. Der Pod stoppt, der Speicher wird am Ziel-Node eingehängt, der Pod startet dort. | etwa 1–2 Minuten |
+| **`local-path`** (Daten nur auf einem Node) | 1. Backup (Sicherheitsnetz). 2. `replicas: 0`. 3. Daten auf den Ziel-Node bringen: Restore-Job aus dem Backup in ein neues PVC auf dem Ziel-Node (Normalfall) oder direkt `rsync` des Volumes über das private Netz. 4. StatefulSet auf das neue PVC und den Ziel-Node umstellen. 5. `replicas: 1`, Funktion prüfen. 6. Altes PVC erst nach Abnahme löschen. | abhängig von der Weltgröße; bei 1 Gbit/s grob 1 Minute je 5–7 GB, z. B. SoftSurvival (43 GB) eher 10 Minuten nur für die Übertragung |
+
+**Erreichbarkeit für die Spieler:**
+
+- **Server hinter dem Proxy:** Der Proxy erreicht den Server über den Service-Namen (`mcN.minecraft.svc`), unabhängig vom Node. Für die Spieler ändert sich nichts.
+- **Direkt erreichbare Server** (heute NC3, eigene Ports): Ein NodePort- oder `hostPort`-Service hängt an der IP eines Nodes. Nach dem Umzug bliebe die Adresse nur gleich, wenn der Port auf allen Nodes angeboten wird (NodePort leitet intern weiter), eine umziehende IP vorhanden ist (z. B. Failover-IP des Providers) oder ein DNS-Eintrag je Server umgestellt wird. Langfristige Lösung: alle Server hinter den Proxy (4.4).
+- **SFTP-Sidecar:** zieht mit dem Pod um; für den Port gilt dasselbe wie für direkt erreichbare Server.
+
+**Regeln:**
+
+- Nie zwei Pods gleichzeitig auf dieselbe Welt (RWO-PVC, `replicas` höchstens 1, siehe 4.6).
+- Vor jedem Umzug ein Backup mit einem Grund, der nicht automatisch gelöscht wird (wie heute `pre-restore`).
+- Die Minecraft-Version bleibt beim Umzug gleich; ein Versionswechsel ist ein eigener Schritt.
+- Später soll die Weboberfläche den Umzug als eine Aktion anbieten („Server auf Node X verschieben“), die diese Schritte selbst ausführt.
+
+**Heute im Altsystem** gibt es dafür nur den Weg über mineback: Backup auf dem alten Host, Restore auf dem neuen Host; diesen Restore über Hosts hinweg hat mineback im September 2026 in einer Probe bestanden. Die Adresse für die Spieler ändert sich dabei (anderer Host bzw. Port).
+
 ---
 
 ## 5. Architektur-Diagramm
@@ -369,7 +393,7 @@ sequenceDiagram
 2. **Version pro Image oder pro Server:** Ein Image-Tag je Minecraft-Version deckt Spigot ab. Schüler, die heute frei per `version` beliebige Versionen bauen, bekommen nur noch eine freigegebene Liste – ist das gewollt?
 3. **SFTP-Sidecar vs. zentraler SFTP-Dienst:** Sidecar ist einfach und hält das bisherige Modell, kostet aber einen öffentlichen Port je Server. Ein zentraler Dienst (z. B. SFTPGo) bräuchte Zugriff auf alle PVCs – mit RWO-Volumes auf verschiedenen Nodes ist das schwierig.
 4. **Schreibrecht auf die Jar:** Bisher kann der Schüler alles in `/server` ändern; im Konzept liegt die Jar schreibgeschützt im Image. Für Ausnahmen bleibt der `custom`-Typ.
-5. **Storage:** `local-path` (Bindung an Node) oder Netzwerkspeicher; davon hängt ab, ob ein Server bei Node-Ausfall automatisch woanders starten kann.
+5. **Storage:** `local-path` (Bindung an Node) oder Netzwerkspeicher; davon hängt ab, ob ein Server bei Node-Ausfall automatisch woanders starten kann und wie aufwendig ein Umzug ist (siehe 4.8).
 6. **BungeeCord oder Velocity** für den neuen Proxy (Velocity hat modernes Forwarding, braucht aber Paper statt Spigot für volle Unterstützung).
 7. **Codefield:** Der Server dort läuft aus dem Repo javascriptMinecraftWorkshopServer mit eigener Compose-Datei. Er sollte vor der Migration auf dasselbe Image umgestellt werden.
 
