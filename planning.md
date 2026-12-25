@@ -56,6 +56,7 @@ Heute liegen die Backups aller drei Hosts nur im mineback-Tresor auf NC3 (`/var/
 
 ### M1 – Privates Cluster-Netz und K3s-Labor
 
+- [ ] Vorab lokal auf einem Rechner mit drei VMware-VMs erproben (Control-Plane-Varianten, Speicher, Umzug, Ausfälle), Testplan in [localtest.md](localtest.md).
 - [ ] Privates WireGuard-/Overlay-Netz mit definierten Node-IP-Adressen aufbauen.
 - [ ] Firewall/SSH/Kubernetes-API absichern und benötigte Cluster-Ports dokumentieren.
 - [ ] K3s-Ingress/ServiceLB so einrichten, dass er die Ports 80/443 der Hosts noch nicht belegt (dort laufen die bestehenden Caddy-Instanzen), siehe [websites-monitoring.md](websites-monitoring.md), Abschnitt 2.6.

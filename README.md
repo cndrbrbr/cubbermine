@@ -57,6 +57,7 @@ Die Dokumentation ist so geordnet, dass man **zuerst den heutigen Betrieb und di
 | 9 | [backups.md](backups.md) | **Datensicherung:** Backupkonzept mit Architektur (mineback-Tresor, Offsite-Kopie mit restic auf der Hetzner Storage Box, Windows-Rechner mit Kopia) und Schritt-für-Schritt-Anleitungen. |
 | 10 | [features.md](features.md) | **Anforderungen:** Geplante Funktionen und deren Prioritäten mit dem heutigen Adminpanel vergleichen. |
 | 11 | [planning.md](planning.md) | **Umsetzung:** Meilensteine, Abhängigkeiten, Abnahmekriterien und die schrittweise Migration durchgehen. |
+| 12 | [localtest.md](localtest.md) | **Ausprobieren:** Testplan für den Cluster auf einem Rechner mit drei VMware-VMs (Control-Plane-Varianten, Speicher, Server-Umzug, Ausfälle, Backup). |
 
 **Für einen schnellen Einstieg** reichen zunächst die Punkte **1, 5, 9 und 10**. Wer die technischen Entscheidungen prüfen oder die Migration praktisch umsetzen möchte, liest die übrigen Dokumente in der angegebenen Reihenfolge.
 
