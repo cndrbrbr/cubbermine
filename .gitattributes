@@ -1,0 +1,3 @@
+# Labor-Skripte: Bash immer mit LF (laeuft in den Debian-VMs), PowerShell mit CRLF
+localtest/vm/*.sh text eol=lf
+localtest/windows/*.ps1 text eol=crlf
